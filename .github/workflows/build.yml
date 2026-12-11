@@ -8,12 +8,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Locate project
+      - name: Locate project (auto-unzip if a zip was uploaded)
         id: loc
         run: |
           F=$(find . -name settings.gradle.kts -not -path './.git/*' | head -1)
           if [ -z "$F" ]; then
-            echo "settings.gradle.kts not found. Upload the EXTRACTED project files (not the zip) to the repo."
+            Z=$(find . -maxdepth 1 -name '*.zip' | head -1)
+            if [ -n "$Z" ]; then
+              echo "Unzipping $Z"
+              mkdir -p _proj
+              unzip -q "$Z" -d _proj
+              F=$(find _proj -name settings.gradle.kts | head -1)
+            fi
+          fi
+          if [ -z "$F" ]; then
+            echo "settings.gradle.kts not found"
             ls -R | head -50
             exit 1
           fi
