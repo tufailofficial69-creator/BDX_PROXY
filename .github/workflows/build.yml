@@ -7,24 +7,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
 
-      - name: Locate project (auto-unzip if a zip was uploaded)
+      - name: Locate project (auto-unzip the NEWEST uploaded zip)
         id: loc
         run: |
-          F=$(find . -name settings.gradle.kts -not -path './.git/*' | head -1)
-          if [ -z "$F" ]; then
-            Z=$(find . -maxdepth 1 -name '*.zip' | head -1)
-            if [ -n "$Z" ]; then
-              echo "Unzipping $Z"
-              mkdir -p _proj
-              unzip -q "$Z" -d _proj
-              F=$(find _proj -name settings.gradle.kts | head -1)
-            fi
+          F=""
+          BEST=""; BT=0
+          for Z in *.zip; do
+            [ -f "$Z" ] || continue
+            T=$(git log -1 --format=%ct -- "$Z")
+            if [ "${T:-0}" -ge "$BT" ]; then BT=${T:-0}; BEST="$Z"; fi
+          done
+          if [ -n "$BEST" ]; then
+            echo "Using newest zip: $BEST"
+            rm -rf _proj && mkdir -p _proj
+            unzip -q "$BEST" -d _proj
+            F=$(find _proj -name settings.gradle.kts | head -1)
           fi
           if [ -z "$F" ]; then
-            echo "settings.gradle.kts not found"
-            ls -R | head -50
-            exit 1
+            F=$(find . -name settings.gradle.kts -not -path './.git/*' | head -1)
+          fi
+          if [ -z "$F" ]; then
+            echo "settings.gradle.kts not found"; ls -R | head -50; exit 1
           fi
           echo "dir=$(dirname "$F")" >> "$GITHUB_OUTPUT"
 
@@ -39,9 +44,9 @@ jobs:
 
       - name: Build
         working-directory: ${{ steps.loc.outputs.dir }}
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleRelease --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
           name: BDX-PROXY-apk
-          path: ${{ steps.loc.outputs.dir }}/app/build/outputs/apk/debug/*.apk
+          path: ${{ steps.loc.outputs.dir }}/app/build/outputs/apk/release/*.apk
